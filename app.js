@@ -12,8 +12,10 @@ const CARDS=[],LES=[];
 DATA.u.forEach((u,ui)=>u.l.forEach(l=>{const L=LES.length;LES.push({t:l.t,g:l.g,u:ui,c:[]});l.c.forEach(c=>{c.w=c.w.map(T);c.id=CARDS.length;c.l=L;c.au='c'+c.id;c.s=c.w.map(t=>t.a+t.w+t.p).join(' ');LES[L].c.push(c.id);CARDS.push(c)})}));
 DATA.r.forEach((r,ri)=>r.s.forEach((s,si)=>{s.w=s.w.map(T);s.au=`r${ri}_${si}`;s.s=s.w.map(t=>t.a+t.w+t.p).join(' ')}));
 /* ---------- storage ---------- */
-const KEY='gota-es-1',DEF0=()=>({c:{},done:{},xp:{},cw:{},rd:{},set:{strict:false,auto:true,slow:false,n:12,say:true},games:[],v:1}),DEF=DEF0();
-let S;try{S=Object.assign(DEF0(),JSON.parse(localStorage.getItem(KEY)||'{}'));S.set=Object.assign({},DEF.set,S.set)}catch(e){S=DEF0()}
+const KEY='gota-es-1',DEF0=()=>({c:{},done:{},xp:{},cw:{},rd:{},set:{strict:false,auto:true,slow:false,n:12,say:true},games:[],v:2}),DEF=DEF0();
+/* sentences whose wording changed: keep them learnt, but bring them back soon */
+const freshen=(o,ids)=>{const d=today();ids.forEach(i=>{const c=o.c[i];if(c){c.s=Math.min(c.s,2);c.s0=c.s;c.wk={};c.due=Math.min(c.due,d)}});return o};
+let S;try{S=Object.assign(DEF0(),JSON.parse(localStorage.getItem(KEY)||'{}'));S.set=Object.assign({},DEF.set,S.set);if(S.v<2){freshen(S,DATA.nw);S.v=2}}catch(e){S=DEF0()}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 const addXp=n=>{const d=today();S.xp[d]=(S.xp[d]||0)+n};
@@ -37,7 +39,7 @@ function review(id,score,game,words){const d=today(),w=EVID[game]*(words&&words.
 const learnt=()=>Object.keys(S.c).map(Number),due=()=>{const d=today();return learnt().filter(i=>S.c[i].due<=d)};
 const nextLesson=()=>{for(let i=0;i<LES.length;i++)if(!S.done[i])return i;return -1};
 function autoGame(id){const c=S.c[id],s=c?c.s:0;if(c&&Object.keys(c.wk).length&&Math.random()<.55)return'gap';
- let g=s<2.5?['pic','choose','match','listen','order']:s<9?['order','listen','gap','order','dict','choose']:['type','say','dict','type','order'];if(!S.set.say)g=g.map(x=>x==='say'?'type':x);
+ let g=s<2.5?['pic','choose','match','listen','order']:s<9?['order','listen','gap','match','dict','choose']:['type','say','dict','type','order'];if(!S.set.say)g=g.map(x=>x==='say'?'type':x);
  const h=g.filter(x=>!c||x!==c.g);return pick(h.length?h:g)}
 /* ---------- audio ---------- */
 const packs={},urls=new Map();let playTok=0,raf=0;
@@ -45,13 +47,12 @@ const loadPack=n=>packs[n]||(packs[n]=fetch(`audio-${n+1}.bin`).then(r=>{if(!r.o
 async function clipUrl(name){if(urls.has(name))return urls.get(name);const a=DATA.a[name],buf=await loadPack(a[0]);const u=URL.createObjectURL(new Blob([new Uint8Array(buf,a[1],a[2])],{type:'audio/mpeg'}));urls.set(name,u);if(urls.size>60){const k=urls.keys().next().value;URL.revokeObjectURL(urls.get(k));urls.delete(k)}return u}
 function stop(){playTok++;cancelAnimationFrame(raf);try{au.pause()}catch(e){}$$('.lit').forEach(e=>e.classList.remove('lit'));if(window.speechSynthesis)speechSynthesis.cancel()}
 async function play(name,els=[],o={}){stop();const tok=playTok,a=DATA.a[name],t=a[4];const rate=o.rate||(S.set.slow?.8:1);let url;
- const from=o.word!=null?Math.max(0,t[o.word]-.03):0,to=o.word!=null?(t[o.word+1]||a[3]-.1)+.02:1e9;
- try{url=await clipUrl(name);if(tok!==playTok)return;au.src=url;au.playbackRate=au.defaultPlaybackRate=rate;au.preservesPitch=au.webkitPreservesPitch=true;if(from){await new Promise(r=>{au.onloadedmetadata=r;setTimeout(r,250);au.load()});if(tok!==playTok)return;try{au.currentTime=from}catch(e){}}await au.play();if(from&&au.currentTime<from-.1)au.currentTime=from}
+ try{url=await clipUrl(name);if(tok!==playTok)return;au.src=url;au.playbackRate=au.defaultPlaybackRate=rate;au.preservesPitch=au.webkitPreservesPitch=true;await au.play()}
  catch(e){if(tok===playTok&&e&&e.name!=='NotAllowedError'&&e.name!=='AbortError'&&o.text)tts(o.text);return}
  let cur=-1;return new Promise(res=>{const tick=()=>{if(tok!==playTok)return res(false);const n=au.currentTime;
-  if(els.length&&o.word==null){let i=-1;while(i+1<t.length&&t[i+1]<=n+.03)i++;if(au.ended||n>=a[3]-.12)i=-1;if(i!==cur){if(els[cur])els[cur].classList.remove('lit');if(els[i])els[i].classList.add('lit');cur=i}}
-  if(n>=to){au.pause();return res(true)}
+  if(els.length){let i=-1;while(i+1<t.length&&t[i+1]<=n+.03)i++;if(au.ended||n>=a[3]-.12)i=-1;if(i!==cur){if(els[cur])els[cur].classList.remove('lit');if(els[i])els[i].classList.add('lit');cur=i}}
   if(au.ended||(au.paused&&n>0&&n>=a[3]-.3)){els.forEach(e=>e&&e.classList.remove('lit'));return res(true)}raf=requestAnimationFrame(tick)};tick()})}
+const wordAu=w=>'v'+w.toLowerCase(),say1=t=>play(wordAu(t.w),[],{text:t.w});
 function tts(txt){if(!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(txt);u.lang='es-ES';const v=speechSynthesis.getVoices().find(v=>/es[-_]ES/.test(v.lang));if(v)u.voice=v;speechSynthesis.speak(u)}
 /* iOS only lets a page start sound after a touch; prime the player on the first one */
 addEventListener('pointerup',function f(){removeEventListener('pointerup',f,true);if(!au.src){au.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';au.play().catch(()=>{})}},true);
@@ -94,13 +95,13 @@ const sheet=$('#sheet');
 function open(html){sheet.innerHTML=`<div class="sh1" role="dialog" aria-modal="true">${html}<button class="btn" data-close>Close</button></div>`;sheet.hidden=false;const s=$('.sh1');s.scrollTop=0}
 const close=()=>{sheet.hidden=true;sheet.innerHTML='';stop()};
 sheet.addEventListener('click',e=>{const b=e.target.closest('button');if(e.target===sheet||(b&&b.dataset.close!=null))return close();if(!b)return;
- if(b.dataset.au)return play(b.dataset.au,[],b.dataset.wi?{word:+b.dataset.wi}:{});
+ if(b.dataset.au)return play(b.dataset.au);
  if(b.dataset.tn){const v=b.closest('[data-verb]');$$('.chip',v).forEach(x=>x.setAttribute('aria-pressed',x===b));$('.vt',v).innerHTML=vtable(v.dataset.verb,b.dataset.tn,v.dataset.w)}
  if(b.dataset.ww){const[a,i]=b.dataset.ww.split(':');wordSheet(objOf(a),+i)}});
 const objOf=a=>a[0]==='c'?CARDS[+a.slice(1)]:DATA.r[+a.slice(1).split('_')[0]].s[+a.split('_')[1]];
 function others(o,keys,n){const seen=new Set([o.s]),r=[];for(const k of keys)for(const[x,i]of idx().get(k)||[])if(!seen.has(x.s)){seen.add(x.s);r.push([x,i])}return r.sort((a,b)=>a[0].w.length-b[0].w.length).slice(0,n)}
 function wordSheet(o,i){const t=o.w[i],k=wkey(t.w,t.g),ex=LITTLE.has(t.w.toLowerCase())&&t.w.length<3?[]:others(o,[k],3);
- open(`<div class="row"><button class="ico" data-au="${o.au}" data-wi="${i}" aria-label="Listen">${SPK}</button><div><h1 lang="es">${esc(t.w)}</h1><p class="big" style="font-weight:600;color:var(--deep)">${esc(t.g)}</p></div></div>${forms(t.w,t.g)}${ex.length?`<div><h3>Also in</h3>${ex.map(([x,j])=>exRow(x,[j])).join('')}</div>`:''}`);if(S.set.auto)play(o.au,[],{word:i})}
+ open(`<div class="row"><button class="ico" data-au="${esc(wordAu(t.w))}" aria-label="Listen">${SPK}</button><div><h1 lang="es">${esc(t.w)}</h1><p class="big" style="font-weight:600;color:var(--deep)">${esc(t.g)}</p></div></div>${forms(t.w,t.g)}${ex.length?`<div><h3>Also in</h3>${ex.map(([x,j])=>exRow(x,[j])).join('')}</div>`:''}`);if(S.set.auto)say1(t)}
 function helpSheet(c){const L=LES[c.l],ki=keyIdx(c),keys=ki.filter(i=>!LITTLE.has(c.w[i].w.toLowerCase())).map(i=>wkey(c.w[i].w,c.w[i].g));let ex=others(c,keys,4).filter(([x])=>x.w.length<20);
  const sib=L.c.filter(i=>i!==c.id).map(i=>[CARDS[i],-1]),vb=ki.concat(content(c)).find(i=>lemma(c.w[i].w,c.w[i].g));
  open(`<div><h2 lang="es">${esc(c.k)}</h2><p class="big" style="font-weight:600;color:var(--deep)">${esc(c.m)}</p></div><p>${esc(c.n)}</p><div class="tip"><h3 style="margin-bottom:4px">${esc(L.t)}</h3><p>${esc(L.g)}</p></div><div><h3 style="margin-bottom:8px">Word by word</h3><div class="wfw">${c.w.map((t,i)=>`<button class="iw" data-ww="${c.au}:${i}"><b>${esc(t.a+t.w+t.p)}</b><small>${esc(t.g)}</small></button>`).join('')}</div></div>${ex.length?`<div><h3>More with this word</h3>${ex.map(([x,j])=>exRow(x,[j])).join('')}</div>`:''}${vb!=null?forms(c.w[vb].w,c.w[vb].g):''}<div><h3>Same grammar</h3>${sib.map(([x])=>exRow(x)).join('')}</div>`)}
@@ -109,7 +110,7 @@ const wfw=o=>`<div class="wfw" lang="es">${o.w.map((t,i)=>`<button class="iw" da
 const GAMES={choose:['Choose','🎯','Pick the right sentence of three'],pic:['Tap the picture','🖼️','Find the scene that fits'],match:['Match','🧩','Every word with its meaning'],order:['Rebuild it','🔀','Put the words in Spanish order'],listen:['Listen','🎧','Words light up as they are said'],dict:['Dictation','👂','Type what you hear'],gap:['Fill the gap','🩹','Only the part you miss'],type:['Type it','⌨️','Counts the most'],say:['Say it','🎤','Counts the most']};
 let G=null;const bare=t=>t.w,words=c=>c.w.map(bare);
 const tileTxt=(c,i)=>{const t=c.w[i];return i===0&&!(t.w.toLowerCase()===t.g.toLowerCase()&&/^[A-Z]/.test(t.g))?t.w[0].toLowerCase()+t.w.slice(1):t.w};
-function start(steps,o={}){stop();G=Object.assign({q:steps,i:0,right:0,parts:0,all:0,back:{},t0:Date.now()},o);[...new Set(steps.flatMap(s=>s.c.map(i=>DATA.a['c'+i][0])))].forEach(n=>loadPack(n).catch(()=>{}));step()}
+function start(steps,o={}){stop();steps=steps.filter(x=>x.g!=='match'||x.p||(x.p=pairs(x.c,new Set())));G=Object.assign({q:steps,i:0,right:0,parts:0,all:0,back:{},t0:Date.now()},o);[...new Set(steps.flatMap(s=>s.c.flatMap(i=>[CARDS[i].au,...(s.p||[]).map(x=>wordAu(x.w))].map(k=>DATA.a[k][0]))))].forEach(n=>loadPack(n).catch(()=>{}));step()}
 function shell(title,prompt='',mood='idle',o={}){const st=G.q[G.i],g=st.g,n=G.q.length;app.innerHTML=`<div class="game"><div class="gh"><button class="xb" id="quit" aria-label="Quit">${XX}</button><div class="seg" role="progressbar" aria-label="Progress" aria-valuenow="${G.i}" aria-valuemax="${n}">${g?G.q.map((_,i)=>`<i class="${i<G.i?'d':i===G.i?'c':''}"></i>`).join(''):''}</div>${g?`<span class="cnt">${G.i+1}/${n}</span><button class="hq" id="hq" aria-label="About this">?</button>`:''}</div><div class="gb"><div class="top"><div class="grow"><span class="tag">${o.tag||(GAMES[g]?GAMES[g][0]:'New sentence')}</span><h1 class="qt">${title}</h1></div><span id="gt">${nara(mood,62)}</span></div>${prompt?`<div class="tk">${prompt}</div>`:''}<div id="st"></div>${g&&g!=='intro'?`<div class="lk"><button id="dk">${SKP}I don’t know</button>${o.swap?`<button id="sw">${G.read?SPK+'Listen instead':MUT+'Can’t listen now'}</button>`:''}</div>`:''}</div><div class="gf" id="ft"></div></div>`;
  $('#quit').onclick=quit;if(g){const c=CARDS[st.c[0]],L=LES[c.l];$('#hq').onclick=()=>open(`<h2>${esc(L.t)}</h2><p>${esc(L.g)}</p>${GAMES[g]?`<div class="tip"><h3>${GAMES[g][0]}</h3><p>${GAMES[g][2]}. ${EVID[g]>=.9?'This game moves a sentence furthest ahead in your schedule.':EVID[g]>=.5?'This game counts for part of what typing does.':'Picking is easier than recalling, so it counts less than typing.'}</p></div>`:''}`);
   if($('#dk'))$('#dk').onclick=()=>result(c,st,{score:0,idk:1,title:'No problem, here it is'})}fit();return[$('#st'),$('#ft')]}
@@ -128,8 +129,9 @@ function result(c,s,r){stop();if($('.res'))return;$('.lk').remove();const g=s.g,
  let val=r;if(can)$('#ovr').onclick=e=>{val={score:1,words:{}};e.target.textContent='Counted as right';e.target.disabled=true};
  if(S.set.auto)setTimeout(()=>{if(f.isConnected&&f.classList.contains('res'))play(c.au,W,{text:c.s})},350);
  $('#go').onclick=()=>{const sc=val.score,ids=r.ids||[[c.id,sc,val.words]];ids.forEach(([id,x,w])=>review(id,x,g,{m:w||{},k:r.k||s.k||1}));addXp(sc>=.95?(EVID[g]>=.9?3:2):1);G.all++;G.parts+=sc;if(sc>=.95)G.right++;
-  if(sc<.95&&(G.back[c.id]||0)<2){G.back[c.id]=(G.back[c.id]||0)+1;const w=Object.entries(val.words||{}).filter(([,v])=>v<.7).map(([i])=>+i);const pos=Math.min(G.q.length,G.i+3+(Math.random()*3|0));
-   if(w.length&&w.length<=2&&g!=='gap')w.reverse().forEach(i=>G.q.splice(pos,0,{g:'gap',c:[c.id],w:i,k:.5}));else G.q.splice(pos,0,{...s,k:.5})}
+  if(g==='match')(r.miss||[]).forEach(o=>{if((G.back[o.id]||0)<2){G.back[o.id]=(G.back[o.id]||0)+1;bring({g:'gap',c:[o.id],w:o.i,k:.5})}});
+  else if(sc<.95&&(G.back[c.id]||0)<2){G.back[c.id]=(G.back[c.id]||0)+1;const w=Object.entries(val.words||{}).filter(([,v])=>v<.7).map(([i])=>+i);
+   if(w.length&&w.length<=2&&g!=='gap')w.forEach(i=>bring({g:'gap',c:[c.id],w:i,k:.5}));else bring({...s,k:.5})}
   save();next()}}
 const listenBtn=`<button class="play" id="pb" aria-label="Play">${SPK}</button>`;
 const accRow=`<div class="acc">${[...'áéíóúñü'].map(x=>`<button data-ch="${x}">${x}</button>`).join('')}</div>`;
@@ -147,14 +149,13 @@ const PLAY={
  pic(c,s){const used=new Set(parts(c.p)),mm=new Set([c.m]),ds=[];for(const x of shuf(CARDS)){const q=parts(x.p);if(mm.has(x.m)||q.some(e=>used.has(e)))continue;ds.push(x);mm.add(x.m);q.forEach(e=>used.add(e));if(ds.length===3)break}const o=shuf([c,...ds]);
   const[b,f]=shell('Which one is it?',`<button class="ico" id="pb" aria-label="Listen">${SPK}</button><p class="big" lang="es">${c.w.map(t=>`<span class="rw">${esc(t.a+t.w+t.p)}</span>`).join(' ')}</p>`,'think');f.innerHTML='';b.innerHTML=`<div class="opts pics">${o.map((x,i)=>`<button class="opt" aria-label="Picture ${i+1}">${scene(x.p)}<span class="lb">${esc(x.m)}</span></button>`).join('')}</div>`;const say=()=>play(c.au,$$('.rw'),{text:c.s});$('#pb').onclick=say;say();
   $$('.opt',b).forEach((x,i)=>x.onclick=()=>{const ok=o[i]===c;$$('.opt',b)[o.indexOf(c)].classList.add('y');if(!ok)x.classList.add('n');result(c,s,{score:ok?1:.2})})},
- match(c,s){let P=[];const seenG=new Set(),seenW=new Set();for(const id of s.c)for(const i of shuf(content(CARDS[id]))){const t=CARDS[id].w[i],g=t.g.toLowerCase(),w=t.w.toLowerCase();if(seenG.has(g)||seenW.has(w)||g===w)continue;seenG.add(g);seenW.add(w);P.push({id,i,w:t.w,g:t.g,bad:0})}
-  const own=P.filter(p=>p.id===s.c[0]);P=shuf([...own.slice(0,4),...P.filter(p=>p.id!==s.c[0])].slice(0,6));if(P.length<3)return PLAY.choose(c,Object.assign(s,{g:'choose'}));
-  const[b,f]=shell('Match each word with its meaning');f.innerHTML='';const l=shuf(P),r=shuf(P);b.innerHTML=`<div class="pairs">${l.map((x,i)=>`<button class="opt" lang="es" data-l="${i}">${esc(x.w.toLowerCase())}</button><button class="opt" data-r="${i}">${esc(r[i].g)}</button>`).join('')}</div>`;
-  let a=null,z=null,n=0;const tryIt=()=>{if(!a||!z)return;const x=l[a.dataset.l],y=r[z.dataset.r],[p,q]=[a,z];a=z=null;[p,q].forEach(e=>e.setAttribute('aria-pressed',false));if(x===y){[p,q].forEach(e=>{e.classList.add('y','gone');e.disabled=true});if(++n===P.length){stop();const by={};P.forEach(o=>{(by[o.id]=by[o.id]||[]).push(o)});const bad=P.filter(o=>o.bad);
+ match(c,s){const P=s.p||pairs(s.c,new Set());if(!P)return PLAY.choose(c,Object.assign(s,{g:'choose'}));P.forEach(x=>x.bad=0);
+  const[b,f]=shell('Match each word with its meaning','','think');f.innerHTML='';const l=shuf(P),r=shuf([...P,...decoys(P,2)]);const col=(x,k)=>`<div>${x.join('')}</div>`;b.innerHTML=`<p class="mut">Two meanings are left over.</p><div class="pairs">${col(l.map((x,i)=>`<button class="opt" lang="es" data-l="${i}">${esc(x.w.toLowerCase())}</button>`))}${col(r.map((x,i)=>`<button class="opt" data-r="${i}">${esc(x.g)}</button>`))}</div>`;
+  let a=null,z=null,n=0;const tryIt=()=>{if(!a||!z)return;const x=l[a.dataset.l],y=r[z.dataset.r],[p,q]=[a,z];a=z=null;[p,q].forEach(e=>e.setAttribute('aria-pressed',false));if(x===y){[p,q].forEach(e=>{e.classList.add('y','gone');e.disabled=true});if(++n===P.length){stop();S.mw=[...(S.mw||[]),...P.map(o=>o.w.toLowerCase())].slice(-80);const by={};P.forEach(o=>{(by[o.id]=by[o.id]||[]).push(o)});const bad=P.filter(o=>o.bad);
     const ids=Object.entries(by).filter(([id])=>s.c.includes(+id)&&(S.c[id]||G.lesson!=null)).map(([id,os])=>[+id,os.filter(o=>!o.bad).length/os.length,Object.fromEntries(os.map(o=>[o.i,o.bad?0:1]))]);
-    setTimeout(()=>G&&result(c,s,{score:1-bad.length/P.length,title:bad.length?'Matched in the end':'',ids,words:Object.fromEntries(P.filter(o=>o.id===c.id).map(o=>[o.i,o.bad?0:1])),user:bad.length?bad.map(o=>`<span class="ms">${esc(o.w.toLowerCase())}</span> ${esc(o.g)}`).join('<br>'):''}),250)}}
-    else{x.bad++;y.bad+=.5;[p,q].forEach(e=>{e.classList.add('shake');setTimeout(()=>e.classList.remove('shake'),400)})}};
-  $$('.opt',b).forEach(e=>e.onclick=()=>{const L=e.dataset.l!=null;if(L){if(a)a.setAttribute('aria-pressed',false);a=e;const x=l[e.dataset.l];play('c'+x.id,[],{word:x.i})}else{if(z)z.setAttribute('aria-pressed',false);z=e}e.setAttribute('aria-pressed',true);tryIt()})},
+    setTimeout(()=>G&&result(c,s,{score:1-bad.length/P.length,title:bad.length?'Matched in the end':'',ids,miss:bad.filter(o=>o.bad>=1&&(S.c[o.id]||s.c.includes(o.id))).slice(0,2),words:Object.fromEntries(P.filter(o=>o.id===c.id).map(o=>[o.i,o.bad?0:1])),user:bad.length?bad.map(o=>`<span class="ms">${esc(o.w.toLowerCase())}</span> ${esc(o.g)}`).join('<br>'):''}),250)}}
+    else{x.bad++;if(y.bad!=null)y.bad+=.5;[p,q].forEach(e=>{e.classList.add('shake');setTimeout(()=>e.classList.remove('shake'),400)})}};
+  $$('.opt',b).forEach(e=>e.onclick=()=>{const L=e.dataset.l!=null;if(L){if(a)a.setAttribute('aria-pressed',false);a=e;const x=l[e.dataset.l];say1(x)}else{if(z)z.setAttribute('aria-pressed',false);z=e}e.setAttribute('aria-pressed',true);tryIt()})},
  order(c,s){const n=c.w.length;if(n<3)return PLAY.dict(c,Object.assign(s,{g:'dict'}));const[b,f]=shell('Put it in Spanish order',`<p class="big">${esc(c.e)}</p>`);let ord=shuf([...Array(n).keys()]);if(ord.every((x,i)=>x===i))ord.reverse();const ans=[];b.innerHTML=`<div class="line" id="ln" lang="es" aria-label="Your sentence"></div><div class="bank" lang="es">${ord.map(i=>`<button class="tile" data-i="${i}">${esc(tileTxt(c,i))}</button>`).join('')}</div>`;f.innerHTML=btn('Check','go','disabled');
   const draw=()=>{$('#ln').innerHTML=ans.map(i=>`<button class="tile" data-i="${i}">${esc(tileTxt(c,i))}</button>`).join('');$$('.bank .tile',b).forEach(t=>{const u=ans.includes(+t.dataset.i);t.classList.toggle('used',u);t.tabIndex=u?-1:0});$('#go').disabled=ans.length<n};
   b.onclick=e=>{const t=e.target.closest('.tile');if(!t||t.disabled)return;const i=+t.dataset.i;if(t.closest('#ln'))ans.splice(ans.indexOf(i),1);else if(!ans.includes(i))ans.push(i);draw()};
@@ -180,12 +181,41 @@ function finish(){stop();const pct=G.all?Math.round(G.parts/G.all*100):100;if(G.
  app.innerHTML=`<div class="page ctr" style="align-items:center;min-height:var(--vh);justify-content:center">${nara('cheer',150)}<h1>${G.lesson!=null?'Lesson done!':'Nicely practised!'}</h1><p class="mut">${pct}% of all the parts were right.</p><div class="stats" style="width:100%"><div><b>${G.all}</b><span class="mut sm">answers</span></div><div><b>${soon}</b><span class="mut sm">back tomorrow</span></div><div><b>${ids.length-soon}</b><span class="mut sm">back later</span></div></div>${btn('Continue')}${G.lesson!=null?'<button class="btn soft" id="more">Next lesson</button>':'<button class="btn soft" id="more">Practise again</button>'}</div>`;
  const L=G.lesson,H=G.home;G=null;$('#go').onclick=()=>go(H||'home');$('#more').onclick=()=>{if(L!=null){const n=nextLesson();n<0?go('home'):lessonStart(n)}else practise()}}
 /* ---------- lessons & practice ---------- */
+const GAP=2; /* other sentences between two showings of the same one */
+const near=(q,p,id)=>q.slice(Math.max(0,p-GAP),p+GAP).some(x=>x.c[0]===id);
+/* put a step back into the running session, with other sentences in between */
+function bring(st){const q=G.q,id=st.c[0],at=[];for(let p=G.i+1+GAP;p<=q.length&&at.length<3;p++)if(!near(q,p,id))at.push(p);if(at.length)return q.splice(pick(at),0,st);
+ const pool=shuf([...new Set([...q.slice(0,G.i+1).map(x=>x.c[0]),...learnt()])]).filter(x=>x!==id&&S.c[x]);
+ while(q.slice(-GAP).some(x=>x.c[0]===id)||q.length<G.i+1+GAP){const x=pool.find(y=>!near(q,q.length,y));if(x==null)break;pool.splice(pool.indexOf(x),1);let g=autoGame(x);if(g==='match')g='order';q.push({g,c:[x],k:.5})}
+ q.push(st)}
+/* words for one match game: a few from these sentences, the rest from anything learnt; used holds the words this session already had */
+const gw=g=>g.toLowerCase().split(/[^a-z']+/).filter(x=>x.length>2&&!/^(the|you|they|she|him|her|his|has|have|had|was|were|are|let|for|its|will|would)$/.test(x));
+const clash=(a,b)=>a.w.toLowerCase()===b.w.toLowerCase()||a.g.toLowerCase()===b.g.toLowerCase()||gw(a.g).some(x=>gw(b.g).includes(x));
+const wordsOf=id=>content(CARDS[id]).map(i=>({id,i,w:CARDS[id].w[i].w,g:CARDS[id].w[i].g})).filter(x=>x.w.toLowerCase()!==x.g.toLowerCase());
+const EASY=new Set(DATA.ez.split(' ')); /* beginner words: only used when nothing else is left */
+function pairs(ids,used,n=5){const old=S.mw||[],P=[],per={};const rank=x=>old.lastIndexOf(x.w.toLowerCase());
+ const own=shuf(ids.flatMap(wordsOf)),oth=shuf(learnt().filter(i=>!ids.includes(i))).slice(0,60).flatMap(wordsOf);oth.sort((a,b)=>(rank(a)>=0)-(rank(b)>=0));
+ const take=(L,max,cap)=>{for(const x of L){if(P.length>=max)return;if(used.has(x.w.toLowerCase())||(per[x.id]||0)>=cap||P.some(y=>clash(x,y)))continue;P.push(x);per[x.id]=(per[x.id]||0)+1}};
+ const hard=L=>L.filter(x=>!EASY.has(x.w.toLowerCase())),own1=hard(own),oth1=hard(oth);
+ take(own1,ids.length>1?3:2,2);take(oth1,n,1);take(own1,n,9);take(oth1,n,3);take(own,n,9);take(oth,n,3);if(P.length<4)return null;P.forEach(x=>used.add(x.w.toLowerCase()));return P}
+function decoys(P,n){const D=[];for(let t=0;t<400&&D.length<n;t++){const W=wordsOf(CARDS[Math.random()*CARDS.length|0].id);if(!W.length)continue;const x=pick(W);if(EASY.has(x.w.toLowerCase())||[...P,...D].some(y=>clash(x,y))||x.g.length>22)continue;D.push({g:x.g,w:x.w})}return D}
+/* mix the steps: each sentence keeps its own order, but GAP other sentences always come in between */
+function mix(tracks,floats){let best=null,bad=1e9;for(let t=0;t<300&&bad;t++){const T=tracks.map(x=>[...x]),F=shuf(floats),q=[],total=T.reduce((a,x)=>a+x.length,F.length);let v=0;
+  while(q.length<total){const met=T.filter((x,i)=>x.length<tracks[i].length).length,last=q[q.length-1];
+   let o=T.filter(x=>x.length).map(x=>[x,x[0],x.length]);if(F.length&&met>=Math.min(3,tracks.length)&&q.length>4)F.forEach(y=>o.push([F,y,T.some(x=>x.length>2)?.6:2]));
+   if(!o.length)o=[[F,F[0],1]];const fits=o.filter(([,y])=>!near(q,q.length,y.c[0])),fresh=fits.filter(([,y])=>!last||y.g!==last.g||y.g==='intro');let L=fresh.length?fresh:fits.length?fits:o;if(!fits.length)v+=9;else if(!fresh.length)v++;
+   let r=Math.random()*L.reduce((a,x)=>a+x[2]**2,0),k=0;while(k<L.length-1&&(r-=L[k][2]**2)>0)k++;const[from,y]=L[k];from.splice(from.indexOf(y),1);q.push(y)}
+  if(v<bad){bad=v;best=q}}return best}
 function lessonStart(L){const l=LES[L];stop();G={i:0,q:[1],home:'learn'};const[b,f]=shell(esc(l.t),'','happy',{tag:`Lesson ${L+1}`});b.innerHTML=`${scene(CARDS[l.c[0]].p,'mid')}<div class="tk"><p style="font-size:18px">${esc(l.g)}</p></div>`;const old=S.done[L]!=null;
- f.innerHTML=btn('Start')+(old||l.c.every(i=>S.c[i])?'':`<button class="btn soft" id="kn" style="margin-top:12px">I know this, just add it to practice</button>`);$('#go').onclick=()=>{const c=l.c,q=(g,...x)=>({g,c:x.map(i=>c[i])});
-  start([q('intro',0),q('choose',0),q('intro',1),q('pic',1),q('match',0,1),q('intro',2),q('order',2),q('intro',3),q('listen',3),q('match',3,2),q('order',0),q('gap',1),q('choose',2),q('dict',3),q('order',1),q('type',0),q('type',2)],{lesson:L,home:'learn'})};
+ f.innerHTML=btn('Start')+(old||l.c.every(i=>S.c[i])?'':`<button class="btn soft" id="kn" style="margin-top:12px">I know this, just add it to practice</button>`);$('#go').onclick=()=>{const c=shuf(l.c),used=new Set(),E=shuf(['choose','pic','listen','order']),M=shuf(['order','gap','dict','gap']),H=shuf(['type','type','dict',S.set.say?'say':'type']);c.forEach((_,k)=>{for(const[A,B]of[[M,E],[H,M]])if(A[k]===B[k]){const j=A.findIndex((x,j)=>x!==B[k]&&A[k]!==B[j]);if(j>=0)[A[k],A[j]]=[A[j],A[k]]}});
+  const tr=c.map((i,k)=>['intro',E[k],M[k],H[k]].map(g=>({g,c:[i]}))),d=today(),back=shuf(learnt().filter(i=>!c.includes(i))).sort((a,b)=>recallP(S.c[a],d)-recallP(S.c[b],d)).slice(0,3).map(i=>{let g=autoGame(i);if(g==='match')g='order';return{g,c:[i]}});
+  const mt=[0,1].map(k=>({g:'match',c:[c[k],...c.filter((_,j)=>j!==k)],p:pairs(c,used)})).filter(x=>x.p);
+  start(mix(tr,[...back,...mt]),{lesson:L,home:'learn'})};
  if($('#kn'))$('#kn').onclick=()=>{const d=today();l.c.forEach((i,k)=>{if(!S.c[i])S.c[i]={s:8,d:5,last:d,n:0,lp:0,wk:{},d0:d,s0:8,due:d+1+(L+k)%6}});S.done[L]=d;save();G=null;go('learn')}}
 function practise(){const d=today(),L=learnt();if(!L.length)return go('practice');const sel=S.games.filter(g=>GAMES[g]);const pool=L.sort((a,b)=>{const A=S.c[a],B=S.c[b],x=A.due<=d,y=B.due<=d;return x!==y?(x?-1:1):recallP(A,d)-recallP(B,d)||Math.random()-.5}).slice(0,S.set.n);
- let lastG='';const q=shuf(pool).map(id=>{let g=sel.length?pick(sel.length>1?sel.filter(x=>x!==lastG):sel):autoGame(id);lastG=g;return{g,c:g==='match'?[id,...shuf(L.filter(x=>x!==id)).slice(0,1),...LES[CARDS[id].l].c.filter(x=>x!==id).slice(0,1)]:[id]}});start(q,{home:'practice'})}
+ let lastG='',used=new Set();const q=[];for(const id of shuf(pool)){let g=sel.length?pick(sel.length>1?sel.filter(x=>x!==lastG):sel):autoGame(id),p=null;for(let t=0;t<6&&!sel.length&&g===lastG;t++)g=autoGame(id);
+  if(g==='match'){p=pairs([id],used);if(!p){const o=sel.filter(x=>x!=='match');if(sel.length&&!o.length){if(q.length)break;g='choose'}else if(sel.length)g=pick(o);else do g=autoGame(id);while(g==='match')}}lastG=g;q.push(p?{g,c:[id],p}:{g,c:[id]})}
+ start(q,{home:'practice'})}
 /* ---------- pages ---------- */
 const TABS=[['home','Home','🌈'],['learn','Lessons','🌱'],['practice','Practise','🎯'],['read','Read','📖']];let tab='home';
 const nav=()=>`<nav>${TABS.map(([k,t,e])=>`<button data-go="${k}" ${k===tab?'aria-current="page"':''} aria-label="${t}">${NAVI[k]}${k===tab?`<span>${t}</span>`:''}</button>`).join('')}</nav>`;
@@ -212,7 +242,7 @@ function practice(){const L=learnt().length,d=due().length;page(`<div class="her
  <div class="gt">${Object.entries(GAMES).map(([k,[t,e,s]])=>`<button data-g="${k}" aria-pressed="${S.games.includes(k)}">${ic(e)}<b>${t}</b><span>${s}</span></button>`).join('')}</div><button class="btn" id="go" ${L?'':'disabled'}></button>`);
  const lab=()=>$('#go').textContent=S.games.length?`Play ${S.games.length===1?GAMES[S.games[0]][0]:S.games.length+' games'}`:'Play a mix';lab();$$('[data-g]').forEach(b=>b.onclick=()=>{const k=b.dataset.g;S.games=S.games.includes(k)?S.games.filter(x=>x!==k):[...S.games,k];b.setAttribute('aria-pressed',S.games.includes(k));save();lab()});$('#go').onclick=practise}
 function readList(){page(`<div class="hero">${nara('read',88)}<div class="bub"><h2>Read</h2><p class="mut">Tap any word to see what it means.</p></div></div><div class="list">${DATA.r.map((r,i)=>`<button class="li" data-r="${i}">${scene(r.p,'th')}<span class="grow"><b lang="es" style="font-size:18px">${esc(r.t)}</b><br><span class="mut sm">${r.lv}${S.rd[i]!=null?' · read':''}<br>${esc(r.d)}</span></span></button>`).join('')}</div>`);$$('[data-r]').forEach(b=>b.onclick=()=>readOne(+b.dataset.r))}
-function readOne(i){const r=DATA.r[i];let hid=false,run=0;loadPack(DATA.packs-1).catch(()=>{});page(`<div class="row sp"><button class="ico" data-go="read" aria-label="Back">${BK}</button><div class="row"><button class="btn soft s" id="sw">${SPK}Listen only</button><button class="btn s" id="pa">Play</button></div></div>${scene(r.p,'mid')}<h1 lang="es">${esc(r.t)}</h1><div class="rd" lang="es">${r.s.map((s,k)=>`<div class="sen" data-s="${k}">${s.w.map((t,j)=>`${esc(t.a)}<span class="rw" role="button" tabindex="0" data-j="${j}">${esc(t.w)}</span>${esc(t.p)}`).join(' ')}<span style="white-space:nowrap"><button class="tb" data-t aria-label="Translate">EN</button><button class="tb" data-p aria-label="Listen to this sentence">${SPK}</button></span><p class="tr" lang="en" hidden>${esc(s.e)}</p></div>`).join('')}</div><h2>Did you get it?</h2><div id="qs">${r.q.map((q,k)=>`<div style="margin-bottom:20px"><p style="margin-bottom:10px;font-weight:700" lang="es">${esc(q[0])}</p><div class="opts" data-q="${k}" lang="es">${shuf(q.slice(1)).map(o=>`<button class="opt">${esc(o)}</button>`).join('')}</div></div>`).join('')}</div>`);
+function readOne(i){const r=DATA.r[i];let hid=false,run=0;[...new Set(r.s.flatMap(s=>[s.au,...s.w.map(t=>wordAu(t.w))]).map(k=>DATA.a[k][0]))].forEach(n=>loadPack(n).catch(()=>{}));page(`<div class="row sp"><button class="ico" data-go="read" aria-label="Back">${BK}</button><div class="row"><button class="btn soft s" id="sw">${SPK}Listen only</button><button class="btn s" id="pa">Play</button></div></div>${scene(r.p,'mid')}<h1 lang="es">${esc(r.t)}</h1><div class="rd" lang="es">${r.s.map((s,k)=>`<div class="sen" data-s="${k}">${s.w.map((t,j)=>`${esc(t.a)}<span class="rw" role="button" tabindex="0" data-j="${j}">${esc(t.w)}</span>${esc(t.p)}`).join(' ')}<span style="white-space:nowrap"><button class="tb" data-t aria-label="Translate">EN</button><button class="tb" data-p aria-label="Listen to this sentence">${SPK}</button></span><p class="tr" lang="en" hidden>${esc(s.e)}</p></div>`).join('')}</div><h2>Did you get it?</h2><div id="qs">${r.q.map((q,k)=>`<div style="margin-bottom:20px"><p style="margin-bottom:10px;font-weight:700" lang="es">${esc(q[0])}</p><div class="opts" data-q="${k}" lang="es">${shuf(q.slice(1)).map(o=>`<button class="opt">${esc(o)}</button>`).join('')}</div></div>`).join('')}</div>`);
  const els=k=>$$(`[data-s="${k}"] .rw`),halt=()=>{run++;stop();if($('#pa'))$('#pa').textContent='Play'};
  $('#sw').onclick=()=>{hid=!hid;$('.rd').classList.toggle('hid',hid);$('#sw').innerHTML=hid?NAVI.read+'Read it':SPK+'Listen only'};
  $('#pa').onclick=async()=>{if($('#pa').textContent==='Stop')return halt();const me=++run;$('#pa').textContent='Stop';for(let k=0;k<r.s.length&&me===run;k++){const e=$(`[data-s="${k}"]`);if(!e)return;const b=e.getBoundingClientRect();if(b.bottom>innerHeight-120||b.top<60)e.scrollIntoView({block:'center',behavior:'smooth'});if(!await play(r.s[k].au,els(k)))break}if(me===run&&$('#pa'))$('#pa').textContent='Play'};
@@ -260,13 +290,13 @@ function parseCSV(t){t=t.replace(/^\ufeff/,'').replace(/^sep=.\r?\n/i,'');const 
 /* accepts the CSV and the older JSON file; throws if it is neither */
 function readBackup(t){if(/^\s*\{/.test(t.replace(/^\ufeff/,'')))return tidy(JSON.parse(t.replace(/^\ufeff/,'')));
  const R=parseCSV(t),H=(R.shift()||[]).map(x=>x.trim().toLowerCase());if(!H.includes('type')||!H.includes('id')||!H.includes('due_day'))throw 0;
- const o=DEF0(),num=v=>v==null||v.trim()===''?undefined:+v.trim().replace(',','.'),txt=new Map(CARDS.map(c=>[c.s,c.id]));let skip=0,ok=false;
+ const o=DEF0(),num=v=>v==null||v.trim()===''?undefined:+v.trim().replace(',','.'),txt=new Map(CARDS.map(c=>[c.s,c.id]));let skip=0,ok=false;const old=[];
  for(const r of R){const x={};H.forEach((k,i)=>x[k]=r[i]);const id=(x.id||'').trim();
   try{switch((x.type||'').trim()){case'backup':ok=id==='getfluent'||id==='nara';break;
-   case'sentence':{const i=txt.has(x.spanish)?txt.get(x.spanish):num(id),wk={};for(const m of(x.weak_words||'').matchAll(/w(\d+)x(\d+)/g))wk[m[1]]=+m[2];o.c[i]={s:num(x.strength_days),d:num(x.difficulty),last:num(x.last_day),due:num(x.due_day),n:num(x.answers),lp:num(x.lapses),g:x.last_game,wk,d0:num(x.start_day),s0:num(x.start_strength)};break}
+   case'sentence':{const i=txt.has(x.spanish)?txt.get(x.spanish):num(id),wk={};for(const m of(x.weak_words||'').matchAll(/w(\d+)x(\d+)/g))wk[m[1]]=+m[2];o.c[i]={s:num(x.strength_days),d:num(x.difficulty),last:num(x.last_day),due:num(x.due_day),n:num(x.answers),lp:num(x.lapses),g:x.last_game,wk,d0:num(x.start_day),s0:num(x.start_strength)};if(x.spanish&&!txt.has(x.spanish))old.push(i);break}
    case'lesson':o.done[num(id)]=num(x.last_day);break;case'text':o.rd[num(id)]=num(x.last_day);break;case'day':o.xp[num(id)]=num(x.value);break;
    case'crossword':o.cw[num(id)]=JSON.parse(x.value);break;case'setting':o.set[id]=/^(true|false)$/i.test(x.value.trim())?/^true$/i.test(x.value.trim()):num(x.value);break;case'game':o.games.push(id);break;default:skip++}}catch(e){skip++}}
- if(!ok)throw 0;return tidy(o,skip)}
+ if(!ok)throw 0;return freshen(tidy(o,skip),old)}
 /* keep only values the app understands, so a damaged file cannot break it */
 function tidy(o,skip=0){if(!o||typeof o.c!=='object'||typeof o.done!=='object'||!o.c||!o.done)throw 0;const N=DEF0(),fin=Number.isFinite,days=(from,to,max)=>{for(const[k,v]of Object.entries(from||{}))if(/^\d+$/.test(k)&&+k<max&&fin(v))to[k]=v;else skip++};
  for(const[i,c]of Object.entries(o.c)){if(!CARDS[i]||!c||![c.s,c.d,c.last,c.due].every(fin)||c.s<=0){skip++;continue}const wk={};for(const[k,v]of Object.entries(c.wk||{}))if(CARDS[i].w[k]&&fin(v)&&v>0)wk[k]=v;
@@ -274,7 +304,7 @@ function tidy(o,skip=0){if(!o||typeof o.c!=='object'||typeof o.done!=='object'||
  days(o.done,N.done,LES.length);days(o.rd,N.rd,DATA.r.length);days(o.xp,N.xp,1e6);
  for(const[d,x]of Object.entries(o.cw||{}))if(/^\d+$/.test(d)&&x&&x.f){const f={};for(const[k,v]of Object.entries(x.f))if(/^\d,\d$/.test(k)&&/^[a-zñ]$/.test(v))f[k]=v;N.cw[d]=x.ok?{f,ok:1}:{f}}
  for(const k in DEF.set)if(o.set&&typeof o.set[k]===typeof DEF.set[k])N.set[k]=o.set[k];if(![8,12,20].includes(N.set.n))N.set.n=DEF.set.n;
- N.games=(o.games||[]).filter(g=>GAMES[g]);N.skip=skip;return N}
+ N.games=(o.games||[]).filter(g=>GAMES[g]);N.skip=skip;return o.v<2?freshen(N,DATA.nw):N}
 /* ---------- settings ---------- */
 function settings(){const T=(k,t,s)=>`<div class="li"><div class="grow"><b>${t}</b><br><span class="mut sm">${s}</span></div><button class="tog" role="switch" aria-checked="${S.set[k]}" aria-label="${t}" data-s="${k}"></button></div>`;
  page(`<div class="row"><button class="ico" data-go="home" aria-label="Back">${BK}</button><h1>Settings</h1></div><div class="list">${T('strict','Strict accents','Off: missing accents are forgiven and shown. On: they count as a part to fix.')}${T('auto','Play the recording after each answer','Every word lights up as it is said.')}${T('slow','Slower speech','Recordings play at 80% speed.')}${T('say','Speaking games','Turn off when you cannot talk out loud.')}<div class="li"><div class="grow"><b>Sentences per practice</b></div><div class="chips">${[8,12,20].map(n=>`<button class="chip" data-n="${n}" aria-pressed="${S.set.n===n}">${n}</button>`).join('')}</div></div></div>
